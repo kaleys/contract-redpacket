@@ -1,0 +1,39 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_28-1d737b378060cfca840546fa4e37c52eb38c1f1f",
+  "solcVersion": "0.8.28",
+  "solcLongVersion": "0.8.28+commit.7893614a",
+  "userSourceNameMap": {
+    "contracts/RedPacket.sol": "project/contracts/RedPacket.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/RedPacket.sol": {
+        "content": "// SPDX-License-Identifier: SEE LICENSE IN LICENSE\npragma solidity ^0.8.0;\n\ncontract RedPacket {\n\n  uint256 private _packetIds = 1;\n\n  bool private locked;\n  modifier nonReentrant(){\n    require(!locked, \"No re-entrancy\");\n    locked = true;\n    _;\n    locked = false;\n  }\n\n  struct Packet {\n    address creator; // 发红包的人\n    uint256 totalAmount; // 总金额\n    uint256 remainingAmount; // 剩余金额\n    uint256 count;  // 红包个数\n    bool isEqual;   // 是否等额\n    uint256 perAmount; // 等额红包的金额\n    uint256 nonce;  // 随机数\n  }\n\n  // 红包ID对应的红包信息\n  mapping(uint256 => Packet)  public packets;\n\n  // packetId => (address => isGrabbed)\n  mapping(uint256 => mapping (address => bool)) public isGrabbed;\n\n  // 创建红包,红包id-谁创建的-多少钱-多少个-是否等额\n  event PacketCreated(uint256 id, address indexed creator, uint256 totalAmount, uint256 count, bool isEqual);\n\n  // 抢红包，红包id-谁抢的-抢了多少钱-红包是否抢完了\n  event PacketGrabbed(uint256 id, address indexed taker, uint256 amount, bool isFinished);\n\n  // 创建红包\n  function createPacket(uint256 count, bool _isEqual) external payable returns (uint256 id) {\n    require(count > 0, unicode\"红包个数必须大于0\");\n    require(msg.value > count, unicode\"红包总金额必须大于红包个数, 每个红包至少1 wei\");\n    \n    id = _packetIds++;\n    packets[id] = Packet({\n      creator: msg.sender,\n      totalAmount: msg.value,\n      remainingAmount: msg.value,\n      count: count,\n      isEqual: _isEqual,\n      perAmount: _isEqual ? (msg.value / count) : 0,\n      nonce: 0\n    });\n\n    // 触发事件\n    emit PacketCreated(id, msg.sender, msg.value, count, _isEqual);\n  }\n\n  function grabPacket(uint256 id) external nonReentrant {\n    // 创建对storage 数据的引用\n    Packet storage packet = packets[id];\n    require(packet.count > 0, unicode\"红包不存在或已被抢完\");\n    require(packet.remainingAmount > 0, unicode\"红包金额不足\");\n    require(!isGrabbed[id][msg.sender], unicode\"你已经抢过这个红包了\");\n    \n    uint256 amount;\n    if (packet.count == 1) {\n      // 最后一个红包\n      amount = packet.remainingAmount;\n    } else{\n      if(packet.isEqual) {\n        amount = packet.perAmount;\n      } else {\n        // 随机金额，不能是真正的随机数，必须保证所有节点执行合约的时候结果一致\n        uint256 maxAmount = (packet.remainingAmount / packet.count) * 2;\n        uint256 random = uint256(keccak256(abi.encodePacked(\n          block.timestamp,\n          msg.sender,\n          packet.nonce))) % maxAmount;\n        amount = random == 0 ? 1 : random; // 至少1 wei\n        if (amount > packet.remainingAmount) {\n          amount = packet.remainingAmount;\n        }\n        packet.nonce++;\n      }\n    }\n\n    // 更新红包信息\n    packet.remainingAmount -= amount;\n    packet.count--;\n    isGrabbed[id][msg.sender] = true;\n\n    // 转账\n    // 元祖结构，返回值有两个，第一个是bool类型，表示调用是否成功，第二个是bytes类型，表示返回的数据\n    (bool success, ) = payable(msg.sender).call{value: amount}(\"\");\n    // 转账失败则回滚\n    require(success, unicode\"转账失败\");\n    \n    // 触发事件\n    emit PacketGrabbed(id, msg.sender, amount, packet.count == 0);\n  }\n}"
+      }
+    }
+  }
+}

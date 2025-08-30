@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run deploy-sepolia:*)",
+      "Bash(npm run compile:*)",
+      "Bash(node:*)",
+      "Bash(npm install:*)",
+      "Bash(rm:*)",
+      "Bash(cat:*)",
+      "Bash(npx hardhat vars get:*)",
+      "Bash(npx hardhat verify:*)",
+      "Bash(git init:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
